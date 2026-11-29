@@ -1,0 +1,9 @@
+{% extends "accounts/base.html" %}
+{% block title %}Page not found{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>404 · Page not found</h1>
+  <p>The page or report is not available. Check the address or return to your dashboard.</p>
+  <a class="button" href="{% url 'dashboard' %}">Return to dashboard</a>
+</section>
+{% endblock %}
