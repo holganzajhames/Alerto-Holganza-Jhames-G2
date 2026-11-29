@@ -1,4 +1,5 @@
 from io import StringIO
+from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
@@ -21,7 +22,7 @@ class SOSFlowTests(TestCase):
         return reverse(f"incidents:{name}", args=[report.pk] if report else [])
 
     def submit(self, **fields):
-        return self.client.post(self.url("create"), {**self.data, **fields}, follow=True)
+        return self.client.post(self.url("create"), {**self.data, "submission_key": str(uuid4()), **fields}, follow=True)
 
     def make_report(self):
         return SOSReport.objects.create(reporter=self.student, **self.data)

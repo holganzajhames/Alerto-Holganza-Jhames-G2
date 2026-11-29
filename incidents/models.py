@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.core.validators import MinValueValidator, MaxValueValidator
 
 
 class SOSReport(models.Model):
@@ -17,12 +18,16 @@ class SOSReport(models.Model):
     reporter = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="sos_reports",
     )
+    submission_key = models.UUIDField(null=True, blank=True, editable=False)
     category = models.CharField(max_length=12, choices=Category.choices)
     location = models.CharField(max_length=150)
     description = models.TextField(max_length=2000)
-    latitude = models.DecimalField(max_digits=8, decimal_places=6, null=True, blank=True)
-    longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
-    location_accuracy_m = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    latitude = models.DecimalField(max_digits=8, decimal_places=6, null=True, blank=True,
+                                   validators=[MinValueValidator(-90), MaxValueValidator(90)])
+    longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True,
+                                    validators=[MinValueValidator(-180), MaxValueValidator(180)])
+    location_accuracy_m = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True,
+                                            validators=[MinValueValidator(0)])
     location_status = models.GeneratedField(
         expression=models.Case(
             models.When(latitude__isnull=False, longitude__isnull=False, then=models.Value("available")),
@@ -37,6 +42,11 @@ class SOSReport(models.Model):
     class Meta:
         ordering = ("-created_at", "-pk")
         constraints = [
+            models.UniqueConstraint(fields=["reporter", "submission_key"], name="incidents_unique_submission"),
+            models.CheckConstraint(condition=models.Q(category__in=["medical", "security", "fire", "other"]),
+                                   name="incidents_category_valid"),
+            models.CheckConstraint(condition=models.Q(location__regex=r"\S", description__regex=r"\S"),
+                                   name="incidents_required_text"),
             models.CheckConstraint(
                 condition=(
                     models.Q(latitude__isnull=True, longitude__isnull=True, location_accuracy_m__isnull=True)

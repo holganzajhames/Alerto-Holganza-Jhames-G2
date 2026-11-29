@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from django import forms
 from django.core.validators import MaxValueValidator, MinValueValidator
 
@@ -38,6 +40,11 @@ class SOSReportForm(forms.ModelForm):
         ):
             self.add_error("location_accuracy_m", "GPS accuracy requires both coordinates.")
         return data
+
+
+class SOSCreateForm(SOSReportForm):
+    # A fresh form has a new token; a retry of the same POST keeps its token.
+    submission_key = forms.UUIDField(widget=forms.HiddenInput, initial=uuid4)
 
 
 class AlertReviewForm(forms.ModelForm):
