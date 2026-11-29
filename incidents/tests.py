@@ -132,3 +132,152 @@ class SOSFlowTests(TestCase):
                 "username": username, "password": credentials[username],
             }, follow=True)
             self.assertContains(response, title)
+
+
+class PD3HardeningTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        users = get_user_model()
+        cls.student = users.objects.create_user("pd3student", "student3@example.com")
+        cls.other = users.objects.create_user("pd3other", "other3@example.com")
+        cls.reviewer = users.objects.create_user("pd3staff", "staff3@example.com", is_staff=True)
+        cls.data = {"category": "medical", "location": "Main Hall", "description": "Demo incident."}
+
+    def setUp(self):
+        self.report = SOSReport.objects.create(reporter=self.student, **self.data)
+        self.create_url = reverse("incidents:create")
+        self.detail_url = reverse("incidents:detail", args=[self.report.pk])
+        self.edit_url = reverse("incidents:edit", args=[self.report.pk])
+        self.delete_url = reverse("incidents:delete", args=[self.report.pk])
+        self.review_url = reverse("incidents:review_detail", args=[self.report.pk])
+
+    def payload(self, **fields):
+        return {**self.data, "submission_key": str(uuid4()), **fields}
+
+    def test_valid_manual_location_submission(self):
+        self.client.force_login(self.student)
+        response = self.client.post(self.create_url, self.payload(location="Library"))
+        self.assertEqual(response.status_code, 302)
+        report = SOSReport.objects.get(location="Library")
+        self.assertEqual(report.reporter_id, self.student.pk)
+        self.assertEqual(report.location_status, "unavailable")
+        self.assertEqual(report.status, "unverified")
+
+    def test_invalid_location_and_gps_rejected(self):
+        self.client.force_login(self.student)
+        for fields, error in [
+            ({"location": "  "}, "location"),
+            ({"description": " "}, "description"),
+            ({"latitude": "10"}, "longitude"),
+            ({"latitude": "-91", "longitude": "10"}, "latitude"),
+            ({"latitude": "10", "longitude": "181"}, "longitude"),
+            ({"latitude": "10", "longitude": "20", "location_accuracy_m": "-1"}, "location_accuracy_m"),
+            ({"submission_key": "not-a-uuid"}, "submission_key"),
+        ]:
+            with self.subTest(fields=fields):
+                response = self.client.post(self.create_url, self.payload(**fields))
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(error, response.context["form"].errors)
+                self.assertContains(response, "could not be saved")
+        self.assertEqual(SOSReport.objects.count(), 1)
+
+    def test_login_required_for_every_core_url(self):
+        urls = [
+            reverse("incidents:list"), self.create_url, self.detail_url, self.edit_url,
+            self.delete_url, reverse("incidents:review_list"), self.review_url,
+        ]
+        for url in urls:
+            with self.subTest(url=url):
+                self.assertRedirects(self.client.get(url), f"/login/?next={url}", fetch_redirect_response=False)
+                self.assertRedirects(self.client.post(url), f"/login/?next={url}", fetch_redirect_response=False)
+
+    def test_other_student_cannot_view_or_mutate(self):
+        self.client.force_login(self.other)
+        for url in (self.detail_url, self.edit_url, self.delete_url):
+            self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.post(self.edit_url, self.data).status_code, 404)
+        self.assertEqual(self.client.post(self.delete_url).status_code, 404)
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.location, "Main Hall")
+
+    def test_student_cannot_review_and_staff_cannot_submit(self):
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get(self.review_url).status_code, 403)
+        self.assertEqual(self.client.post(self.review_url, {"decision": "confirmed"}).status_code, 403)
+        self.client.force_login(self.reviewer)
+        self.assertEqual(self.client.get(self.create_url).status_code, 403)
+        self.assertEqual(self.client.post(self.create_url, self.payload()).status_code, 403)
+        self.assertFalse(AlertReview.objects.exists())
+
+    def test_duplicate_post_returns_same_report(self):
+        self.client.force_login(self.student)
+        payload = self.payload(location="Library")
+        first = self.client.post(self.create_url, payload)
+        second = self.client.post(self.create_url, payload)
+        self.assertEqual(first.status_code, 302)
+        self.assertEqual(first["Location"], second["Location"])
+        self.assertEqual(SOSReport.objects.filter(location="Library").count(), 1)
+        # A separate intentional report has a new token.
+        self.client.post(self.create_url, self.payload(location="Library"))
+        self.assertEqual(SOSReport.objects.filter(location="Library").count(), 2)
+
+    def test_get_does_not_update_delete_or_review(self):
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get(self.edit_url, {"location": "Tampered"}).status_code, 200)
+        self.assertContains(self.client.get(self.delete_url), "permanently removes")
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.location, "Main Hall")
+        self.client.force_login(self.reviewer)
+        self.assertEqual(self.client.get(self.review_url, {"decision": "confirmed"}).status_code, 200)
+        self.assertFalse(AlertReview.objects.exists())
+        self.assertFalse(Notification.objects.exists())
+
+    def test_mutation_posts_require_csrf(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.student)
+        for url in (self.create_url, self.edit_url, self.delete_url):
+            self.assertEqual(client.post(url, self.payload()).status_code, 403)
+        client.force_login(self.reviewer)
+        self.assertEqual(client.post(self.review_url, {"decision": "confirmed"}).status_code, 403)
+
+    @override_settings(DEBUG=False)
+    def test_custom_404_for_missing_invalid_and_large_ids(self):
+        self.client.force_login(self.student)
+        for url in ("/unknown-page/", "/incidents/not-a-number/", "/incidents/9999999999999999999999999/"):
+            response = self.client.get(url)
+            self.assertContains(response, "Page not found", status_code=404)
+            self.assertTemplateUsed(response, "404.html")
+
+    @override_settings(DEBUG=False)
+    def test_review_rolls_back_and_custom_500_hides_error(self):
+        from unittest.mock import patch
+        client = Client(raise_request_exception=False)
+        client.force_login(self.reviewer)
+        with patch("incidents.views.Notification.objects.create", side_effect=RuntimeError("private failure detail")):
+            response = client.post(self.review_url, {"decision": "confirmed"})
+        self.assertContains(response, "Something went wrong", status_code=500)
+        self.assertNotContains(response, "private failure detail", status_code=500)
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, "unverified")
+        self.assertFalse(AlertReview.objects.exists())
+        self.assertFalse(Notification.objects.exists())
+
+    def test_database_rejects_bad_records_and_duplicate_key(self):
+        from django.db import IntegrityError, transaction
+        key = uuid4()
+        SOSReport.objects.create(reporter=self.student, submission_key=key, **self.data)
+        for fields in [
+            {"category": "bad"}, {"location": " "}, {"description": ""},
+            {"latitude": 10}, {"latitude": 10, "longitude": 200}, {"submission_key": key},
+        ]:
+            with self.subTest(fields=fields):
+                with self.assertRaises(IntegrityError), transaction.atomic():
+                    SOSReport.objects.create(reporter=self.student, **{**self.data, **fields})
+
+    def test_description_is_escaped(self):
+        self.report.description = "<script>alert('xss')</script>"
+        self.report.save(update_fields=["description"])
+        self.client.force_login(self.student)
+        response = self.client.get(self.detail_url)
+        self.assertNotContains(response, "<script>alert(")
+        self.assertContains(response, "&lt;script&gt;")

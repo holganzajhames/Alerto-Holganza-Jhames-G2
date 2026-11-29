@@ -91,3 +91,38 @@ To create the report's demo accounts, use an isolated disposable PostgreSQL data
 The command prints a newly generated password for each new account in your own terminal. Save them privately if you need to reuse them.
 
 For a private setup, register a student through the form and create an administrator with `createsuperuser`. Use fresh passwords on a shared or deployed database. To demonstrate validation, submit with a blank campus location or input only one GPS coordinate. Run the regression suite with `python manage.py test` against PostgreSQL with permission to create a test database.
+
+## PD3 hardening and automated tests
+
+PD3 retains the incident reporting and staff review workflow. GPS remains optional; if
+permission is unavailable, choose **Use manual location (clear GPS)** and enter a
+building or landmark. A unique per-form submission key prevents duplicate SOS reports
+when a POST is retried. Reviewed incidents are immutable; updates and deletion are
+POST-only, with a confirmation page for deletion.
+
+Use an isolated local PostgreSQL database (not the production/Supabase database).
+Ensure the database user can create databases, install the pinned dependencies and
+configure .env as described above. Leave DJANGO_DEBUG=False to see the custom error pages.
+
+```sh
+python -m pip install -r requirements.txt
+python manage.py migrate
+python manage.py check
+python manage.py test
+```
+
+The full suite includes account registration, sign-in/out, role dashboards and profile
+regression checks, plus SOS validation, authorization, CSRF, GET safety, replay protection,
+database constraints and rollback on failure. Run the core suite separately with
+`python manage.py test incidents`. No real emergency reports or user data are required.
+
+For a disposable local demo, set DJANGO_DEBUG=True temporarily, run
+`python manage.py seed_pd2_demo --confirm-demo-database`, and use the generated
+credentials printed in the terminal. Reset DJANGO_DEBUG=False to verify the custom
+404 and 500 pages. For local review with styles while DEBUG=False, run
+`python manage.py runserver --insecure` (local development only).
+
+For a fresh isolated PD3 report demo, use the registration form for a test student
+and `python manage.py createsuperuser` for a test administrator. Use the report's
+sample usernames, emails and test passwords only in that disposable database.
+Never use public sample passwords on a shared or deployed system.
