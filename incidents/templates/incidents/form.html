@@ -7,7 +7,8 @@
   <form method="post" class="fields">
     {% csrf_token %}
     {{ form.as_div }}
-    <p><button type="button" id="capture-gps">Use my GPS location</button></p>
+    <p>GPS is optional. If location permission is denied or unavailable, enter a campus building or landmark manually.</p>
+    <p><button type="button" id="capture-gps">Use my GPS location</button> <button type="button" id="manual-location" class="quiet">Use manual location (clear GPS)</button></p>
     <p id="gps-status" role="status"></p>
     <button type="submit">Save report</button>
     <a href="{% url 'incidents:list' %}">Cancel</a>
