@@ -126,3 +126,10 @@ For a fresh isolated PD3 report demo, use the registration form for a test stude
 and `python manage.py createsuperuser` for a test administrator. Use the report's
 sample usernames, emails and test passwords only in that disposable database.
 Never use public sample passwords on a shared or deployed system.
+
+### PD3 submission
+
+The completed [PD3 hardening report](docs/Alerto-Holganza-Jhames-G2-PD3.pdf)
+records the checklist, automated tests, evidence, remaining tasks and review links.
+Verify the public repository and its report before submitting the repository URL via
+the [PD3 submission form](https://forms.gle/gWaTzyixjsApoS2LA).
