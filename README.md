@@ -137,9 +137,11 @@ the [PD3 submission form](https://forms.gle/gWaTzyixjsApoS2LA).
 
 ## PD4: deployment
 
-**Deployment link:** Pending hosting setup and public HTTPS verification.
+**Deployment link:** https://alerto-holganza-g2-production.up.railway.app
 
-Use a dedicated assessment PostgreSQL project (Supabase Session pooler is recommended).
+**Final SRS:** [Alerto-Holganza-Jhames-G2-SRS.pdf](docs/Alerto-Holganza-Jhames-G2-SRS.pdf)
+
+The deployment uses the existing Supabase project with a dedicated assessment schema and restricted database login, connected through the Session pooler.
 Never connect the public demonstration to real student or incident data. The reviewer
 account is staff only, not a Django superuser. The public test passwords below are
 only for this assessment environment.
@@ -149,28 +151,39 @@ only for this assessment environment.
 | Student | `demo_student` | `AlertoStudent2026!Demo` |
 | Administrator / reviewer | `demo_reviewer` | `AlertoReviewer2026!Demo` |
 
-### Render deployment procedure
+### Railway deployment procedure
 
-1. Create a fresh hosted PostgreSQL database (Supabase recommended); obtain its
-   Session pooler PostgreSQL connection URI with the database password filled in.
-   Use an isolated demo database, not a database containing real data.
-2. In Render, create a Blueprint from this public repository using branch `main`.
-   The included `render.yaml` defines a free Python web service, generated secret
-   key, production settings, build and Gunicorn start commands.
-3. Set `DATABASE_URL` to the hosted PostgreSQL URI. Set
-   `DEMO_STUDENT_PASSWORD` and `DEMO_REVIEWER_PASSWORD` to the test passwords above.
-   Do not commit database credentials or the generated secret key.
-4. Apply the Blueprint. The build installs dependencies, runs `collectstatic`,
-   applies all migrations, and seeds synthetic assessment data. Render supplies
-   its external hostname for allowed hosts and CSRF trusted origins automatically.
-5. Open the assigned HTTPS URL, check both roles, submit a synthetic report,
-   review it and verify the custom 404 page. Do not submit real emergency reports.
-   Update this README and the Final SRS cover with the verified URL through the
-   required develop-to-main pull request workflow.
-6. Keep the hosted service and database active until final grades. Render's free
-   web service can sleep; wake it before evaluation. Render's free PostgreSQL
-   expires after 30 days, so an external hosted PostgreSQL database is preferred.
+1. Resume the existing Supabase PostgreSQL project. Create an isolated assessment
+   schema and restricted login so the demo cannot read the existing account data.
+   Obtain the Session pooler PostgreSQL URI for the dedicated login (SSL required).
+2. Connect the Alerto repository to Railway and create a service from branch `main`.
+   Use the assigned public HTTPS domain.
+3. Configure the service environment variables: `DJANGO_PRODUCTION=True`,
+   `DJANGO_DEBUG=False`, a generated `DJANGO_SECRET_KEY`, the hosted
+   `DATABASE_URL`, `DJANGO_ALLOWED_HOSTS` with the service domain, and
+   `DJANGO_CSRF_TRUSTED_ORIGINS` with its HTTPS URL. Set `DEMO_SEED=True`
+   and both demo password variables to the test-only values above.
+   Do not commit the database credentials or secret key.
+4. Use Railpack to install the pinned dependencies and set the build command:
 
-The demo seed runs only when `DEMO_SEED=True` and is safe to repeat. To use the
-system beyond the classroom demo, disable that flag, remove the public demo
-accounts, and configure a separate database with private staff credentials.
+   ```sh
+   python manage.py collectstatic --noinput
+   ```
+
+5. Set the start command to migrate and seed the isolated demo before serving
+   Django with Gunicorn:
+
+   ```sh
+   python manage.py migrate --noinput && python manage.py seed_deployment_demo && exec gunicorn alerto.wsgi:application --bind 0.0.0.0:$PORT
+   ```
+
+6. Enable serverless sleeping to conserve hosting credits. Deploy from `main`
+   and check the deployment logs, HTTPS page, role logins, synthetic SOS workflow
+   and custom 404 page. Wake the site before evaluation.
+7. Keep the Supabase project and Railway service available until final grades.
+   Monitor the free hosting credit allowance and expiry; continued availability
+   depends on the provider's plan and limits.
+
+The seed command is idempotent and creates only fictional classroom records.
+Never use the assessment credentials for a real system. For a non-demo deployment,
+remove the seed command from startup and use separate private staff credentials.
