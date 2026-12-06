@@ -1,6 +1,6 @@
-# Alerto · Account Feature
+# Alerto - Campus Safety Incident Reporting
 
-Alerto is a campus safety project. This phase implements the account flows using Django templates, Django authentication, and PostgreSQL.
+Alerto is a campus safety project. The system implements account management and SOS reporting with staff review using Django templates, Django authentication, and PostgreSQL.
 
 | Role | How to create it | Dashboard |
 | --- | --- | --- |
@@ -133,3 +133,44 @@ The completed [PD3 hardening report](docs/Alerto-Holganza-Jhames-G2-PD3.pdf)
 records the checklist, automated tests, evidence, remaining tasks and review links.
 Verify the public repository and its report before submitting the repository URL via
 the [PD3 submission form](https://forms.gle/gWaTzyixjsApoS2LA).
+
+
+## PD4: deployment
+
+**Deployment link:** Pending hosting setup and public HTTPS verification.
+
+Use a dedicated assessment PostgreSQL project (Supabase Session pooler is recommended).
+Never connect the public demonstration to real student or incident data. The reviewer
+account is staff only, not a Django superuser. The public test passwords below are
+only for this assessment environment.
+
+| Role | Username | Test password |
+| --- | --- | --- |
+| Student | `demo_student` | `AlertoStudent2026!Demo` |
+| Administrator / reviewer | `demo_reviewer` | `AlertoReviewer2026!Demo` |
+
+### Render deployment procedure
+
+1. Create a fresh hosted PostgreSQL database (Supabase recommended); obtain its
+   Session pooler PostgreSQL connection URI with the database password filled in.
+   Use an isolated demo database, not a database containing real data.
+2. In Render, create a Blueprint from this public repository using branch `main`.
+   The included `render.yaml` defines a free Python web service, generated secret
+   key, production settings, build and Gunicorn start commands.
+3. Set `DATABASE_URL` to the hosted PostgreSQL URI. Set
+   `DEMO_STUDENT_PASSWORD` and `DEMO_REVIEWER_PASSWORD` to the test passwords above.
+   Do not commit database credentials or the generated secret key.
+4. Apply the Blueprint. The build installs dependencies, runs `collectstatic`,
+   applies all migrations, and seeds synthetic assessment data. Render supplies
+   its external hostname for allowed hosts and CSRF trusted origins automatically.
+5. Open the assigned HTTPS URL, check both roles, submit a synthetic report,
+   review it and verify the custom 404 page. Do not submit real emergency reports.
+   Update this README and the Final SRS cover with the verified URL through the
+   required develop-to-main pull request workflow.
+6. Keep the hosted service and database active until final grades. Render's free
+   web service can sleep; wake it before evaluation. Render's free PostgreSQL
+   expires after 30 days, so an external hosted PostgreSQL database is preferred.
+
+The demo seed runs only when `DEMO_SEED=True` and is safe to repeat. To use the
+system beyond the classroom demo, disable that flag, remove the public demo
+accounts, and configure a separate database with private staff credentials.
